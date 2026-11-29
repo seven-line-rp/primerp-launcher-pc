@@ -1,0 +1,34 @@
+name: Windows installer
+on:
+  push:
+    branches: [main]
+    paths: ['package.json', '.github/workflows/release.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: windows-release
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Configure deployment
+        env:
+          API_URL: ${{ vars.LAUNCHER_API_URL }}
+        run: node -e "require('fs').writeFileSync('app/config.json',JSON.stringify({api:process.env.API_URL||''}))"
+      - run: npm run dist
+      - name: Validate update manifest and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $exe = "dist/PrimeRP-Setup-$version.exe"
+          $manifest = Get-Content dist/latest.yml -Raw
+          $hash = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([IO.File]::ReadAllBytes($exe)))
+          if (!$manifest.Contains($hash) -or !(Test-Path "$exe.blockmap")) { throw "Incomplete update assets" }
+          gh release create "v$version" $exe "$exe.blockmap" dist/latest.yml --target "${{ github.sha }}" --title "PRIME RP Launcher $version" --notes "Первый выпуск лаунчера PRIME RP для Windows x64."
