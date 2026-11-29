@@ -1,0 +1,1 @@
+{"name":"prime-launcher-api","private":true,"type":"module","dependencies":{"mysql2":"3.15.3","esbuild":"0.25.12"}}
