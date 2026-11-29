@@ -31,6 +31,15 @@ async function login(request,env){
   const keys=[ip,nick.toLowerCase()].map((x,i)=>i+'-'+createHash('sha256').update(x).digest('hex'));
   const results=await env.DB.batch(keys.map(key=>env.DB.prepare('INSERT INTO attempts(bucket, k, n) VALUES (?, ?, 1) ON CONFLICT(bucket,k) DO UPDATE SET n=n+1 RETURNING n').bind(bucket,key)));
   if(results.some(r=>r.results[0].n>20))return json({},429);
+  if(env.LOGIN_BRIDGE_URL && env.LAUNCHER_BRIDGE_KEY){
+    const url=new URL(env.LOGIN_BRIDGE_URL);
+    if(url.protocol!=='https:')return json({},503);
+    const response=await fetch(url,{method:'POST',redirect:'manual',headers:{'Content-Type':'application/json','X-Launcher-Key':env.LAUNCHER_BRIDGE_KEY},body:JSON.stringify({nick,password}),signal:AbortSignal.timeout(7000)});
+    if([401,403].includes(response.status))return json({},response.status);
+    if(!response.ok)return json({},503);
+    const player=await response.json();
+    return typeof player.nickname==='string'?json({nickname:player.nickname}):json({},503);
+  }
   const db=await mysql.createConnection({host:env.DB_HOST,user:env.DB_USER,password:env.DB_PASSWORD,database:env.DB_DATABASE,ssl:{rejectUnauthorized:true},disableEval:true,connectTimeout:5000});
   try{
     const [rows]=await db.execute('SELECT u_name, u_password, u_googleauth_status, u_graph_code_status, u_vk_id_status FROM users WHERE u_name=? LIMIT 1',[nick]);
