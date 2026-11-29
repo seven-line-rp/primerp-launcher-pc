@@ -59,11 +59,16 @@ export default {async fetch(request,env,ctx){
       if(!await canPublish(request))return json({},403);
       const {url}=await request.json();const src=new URL(url);
       if(src.protocol!=='https:'||src.hostname!=='release-assets.githubusercontent.com')return json({},400);
-      const res=await fetch(src,{redirect:'error'});
+      const res=await fetch(src,{redirect:'manual'});
       if(!res.ok||!res.body)return json({},502);
       await env.BUCKET.put(name,res.body);
       return json({saved:name});
     }
     return json({},404);
-  }catch{return json({error:'temporarily_unavailable'},503);}
+  }catch(error){
+    const message=String(error.message).replace(/[\w.-]+@[\w.-]+/g,'[redacted]').slice(0,240);
+    const service=pathname.startsWith('/publish/')?'distribution':'login';
+    await env.DB.prepare('INSERT OR REPLACE INTO service_health(service,code,detail) VALUES(?,?,?)').bind(service,String(error.code||error.name),message).run();
+    return json({error:'temporarily_unavailable'},503);
+  }
 }};

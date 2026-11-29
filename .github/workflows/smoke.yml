@@ -1,0 +1,43 @@
+name: Installed launcher smoke test
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/smoke.yml']
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: windows-latest
+    steps:
+      - name: Download and install current release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern '*.exe' --dir installer
+          $proc = Start-Process (Get-ChildItem installer/*.exe).FullName -ArgumentList '/S','/D=C:\PrimeLauncherTest' -PassThru -Wait
+          if ($proc.ExitCode -ne 0) { throw 'Installer failed' }
+          Start-Process 'C:\PrimeLauncherTest\PRIME RP.exe' -ArgumentList '--remote-debugging-port=9222'
+      - name: Check installed UI and sign-in gate
+        shell: bash
+        run: |
+          npm install --no-save playwright-core
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright-core';
+          import assert from 'node:assert/strict';
+          let browser;
+          for(let i=0;i<20&&!browser;i++){
+            try{browser=await chromium.connectOverCDP('http://127.0.0.1:9222')}catch{await new Promise(r=>setTimeout(r,500))}
+          }
+          assert.ok(browser,'Installed Electron process is reachable');
+          const page=browser.contexts()[0].pages()[0];
+          await page.locator('#login').waitFor({state:'visible',timeout:35000});
+          await page.fill('#nick','Prime_QA_Nonexistent');
+          await page.fill('#pass','invalid-test-credential');
+          await page.click('#submit');
+          await page.waitForFunction(()=>document.getElementById('error').textContent.length>0);
+          assert.equal(await page.locator('#home').isVisible(),false);
+          console.log('Installed launcher opened login and rejected an invalid sign-in.');
+          await browser.close();
+          JS
