@@ -1,0 +1,35 @@
+name: Distribute latest installer
+on:
+  workflow_run:
+    workflows: ['Windows installer']
+    types: [completed]
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/distribution.yml']
+permissions:
+  contents: read
+  id-token: write
+concurrency: launcher-distribution
+jobs:
+  upload:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mirror release assets, then activate manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          API: https://prime-rp-launcher-api.springymetal8.chatgpt.site
+        shell: bash
+        run: |
+          set -euo pipefail
+          release=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest")
+          token=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=prime-rp-launcher-distribution" | jq -er .value)
+          echo "::add-mask::$token"
+          version=$(jq -r .tag_name <<<"$release")
+          for name in "PrimeRP-Setup-${version#v}.exe" "PrimeRP-Setup-${version#v}.exe.blockmap" latest.yml; do
+            asset=$(jq -er --arg n "$name" '.assets[] | select(.name==$n) | .url' <<<"$release")
+            url=$(curl -fsS -o /dev/null -w '%{redirect_url}' -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/octet-stream' "$asset")
+            test -n "$url"
+            jq -n --arg url "$url" '{url:$url}' | curl -fsS --retry 2 -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d @- "$API/publish/$name"
+          done
