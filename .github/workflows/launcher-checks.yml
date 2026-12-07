@@ -1,0 +1,39 @@
+name: Launcher regression checks
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-save playwright-core@1.59.1
+      - working-directory: server
+        run: npm install --no-audit --no-fund
+      - working-directory: server
+        run: node build.js
+      - run: node --test tests/auth.test.js tests/api.test.mjs tests/updates.test.js tests/electron-smoke.cjs
+      - run: npm run dist
+  bridge:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-root
+          MYSQL_DATABASE: launcher_test
+          MYSQL_USER: launcher_test
+          MYSQL_PASSWORD: ci-only-user
+        ports: ['3306:3306']
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-timeout=3s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/bridge.sh
+        env:
+          DB_DATABASE: launcher_test
+          DB_USER: launcher_test
+          DB_PASSWORD: ci-only-user
+          LAUNCHER_BRIDGE_KEY: ci-only-bridge
