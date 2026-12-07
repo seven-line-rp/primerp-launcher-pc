@@ -7,9 +7,11 @@ const {_electron} = require('playwright-core');
 
 test('Electron sign-in, retry, logout and reload during a pending request', {timeout:60000}, async t => {
   const profile = await mkdtemp(path.join(tmpdir(),'prime-smoke-'));
-  const args = ['.', '--user-data-dir='+profile];
+  const executablePath = process.env.PRIME_TEST_EXECUTABLE || require('electron');
+  const args = ['--user-data-dir='+profile];
+  if (!process.env.PRIME_TEST_EXECUTABLE) args.unshift('.');
   if (process.platform==='linux' && !process.env.DISPLAY) args.push('--ozone-platform=headless','--disable-gpu');
-  const app = await _electron.launch({executablePath:require('electron'),args});
+  const app = await _electron.launch({executablePath,args});
   t.after(async()=>{await app.close(); await rm(profile,{recursive:true,force:true,maxRetries:3});});
   const page = await app.firstWindow();
   page.setDefaultTimeout(7000);
@@ -22,10 +24,11 @@ test('Electron sign-in, retry, logout and reload during a pending request', {tim
   }
   await app.evaluate(()=>{
     // Replace only the main process HTTP transport. Exercise real preload, IPC and DOM.
+    global.pendingStarted=new Promise(resolve=>{global.markPending=resolve;});
     global.fetch=async (_url, options)=>{
       const {password}=JSON.parse(options.body);
       if (password==='pending') {
-        global.pendingLogin=true;
+        global.markPending();
         return new Promise(resolve=>{global.finishTestLogin=()=>resolve(Response.json({nickname:'Late'}));});
       }
       if (password==='bad') return new Response(null,{status:401});
@@ -37,6 +40,7 @@ test('Electron sign-in, retry, logout and reload during a pending request', {tim
     await page.fill('#pass',password);
     await page.click('#submit');
   }
+  await page.locator('#login').waitFor({timeout:35000});
   await submit('bad');
   await page.getByText('Неверный ник или пароль').waitFor();
   await page.click('#eye');
@@ -55,7 +59,7 @@ test('Electron sign-in, retry, logout and reload during a pending request', {tim
   assert.equal(await page.locator('#player').textContent(),'');
   await submit('pending');
   assert.ok(await page.locator('#submit').isDisabled());
-  assert.ok(await app.evaluate(()=>global.pendingLogin));
+  await app.evaluate(()=>global.pendingStarted);
   await page.reload();
   await app.evaluate(()=>global.finishTestLogin());
   await page.locator('#login').waitFor();
