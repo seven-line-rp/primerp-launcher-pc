@@ -1,11 +1,20 @@
 const el = id => document.getElementById(id);
 el('close').onclick = window.launcher.close;
 el('min').onclick = window.launcher.minimize;
+el('logout').onclick = window.launcher.logout;
 window.launcher.onStatus(msg => {el('status').textContent=msg;el('badge').textContent=msg;});
 window.launcher.onPage(({page,nickname,version}) => {
   for (const id of ['splash','login','home']) el(id).hidden=id!==page;
   el('min').hidden=page!=='home';
-  if (page==='login') el('nick').focus();
+  el('pass').value='';
+  el('pass').type='password';
+  el('eye').setAttribute('aria-label','Показать пароль');
+  el('error').textContent='';
+  if (page==='login') {
+    el('player').textContent='';
+    el('nick').value='';
+    el('nick').focus();
+  }
   if (page==='home') {el('player').textContent=nickname;el('version').textContent='Версия '+version;}
 });
 el('eye').onclick=()=>{
