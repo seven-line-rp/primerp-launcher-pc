@@ -21,9 +21,9 @@ jobs:
         shell: pwsh
         run: |
           $installer = (Get-ChildItem dist/PrimeRP-Setup-*.exe).FullName
-          $target = Join-Path $env:RUNNER_TEMP 'PrimeInstalled'
-          $process = Start-Process $installer -ArgumentList '/S',"/D=$target" -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw 'Installer failed' }
+          $target = Join-Path $env:LOCALAPPDATA 'Programs/PrimeLauncherTest'
+          $process = Start-Process $installer -ArgumentList '/S','/currentuser',"/D=$target" -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Installer exited with code $($process.ExitCode)" }
           $env:PRIME_TEST_EXECUTABLE = Join-Path $target 'PRIME RP.exe'
           node --test tests/electron-smoke.cjs
   bridge:
