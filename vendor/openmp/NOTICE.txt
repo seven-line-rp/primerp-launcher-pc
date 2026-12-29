@@ -1,0 +1,6 @@
+Open Multiplayer Launcher (open.mp) v1.8.0
+Unmodified third-party executable, distributed separately from the PRIME RP application code.
+License and trademark terms: openmp-LICENSE.txt (LICENSE.txt in this source directory)
+Source code: https://github.com/openmultiplayer/launcher/tree/v1.8.0
+Original binary: https://github.com/openmultiplayer/launcher/releases/download/v1.8.0/omp-launcher.exe
+SHA-256: 43e06086cd2807077ab3a9994f39c69358f23cf000a9ca935880e35ffdc32a77

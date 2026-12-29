@@ -1,0 +1,12 @@
+C:\Users\Данила\Desktop\primerp-launcher-pc-main\installer\bin\Release\net48\PrimeSetup.exe.config
+C:\Users\Данила\Desktop\primerp-launcher-pc-main\installer\bin\Release\net48\PrimeSetup.exe
+C:\Users\Данила\Desktop\primerp-launcher-pc-main\installer\obj\Release\net48\PrimeSetup.csproj.AssemblyReference.cache
+C:\Users\Данила\Desktop\primerp-launcher-pc-main\installer\obj\Release\net48\Setup.baml
+C:\Users\Данила\Desktop\primerp-launcher-pc-main\installer\obj\Release\net48\Setup.g.cs
+C:\Users\Данила\Desktop\primerp-launcher-pc-main\installer\obj\Release\net48\PrimeSetup_MarkupCompile.cache
+C:\Users\Данила\Desktop\primerp-launcher-pc-main\installer\obj\Release\net48\PrimeSetup.g.resources
+C:\Users\Данила\Desktop\primerp-launcher-pc-main\installer\obj\Release\net48\PrimeSetup.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Данила\Desktop\primerp-launcher-pc-main\installer\obj\Release\net48\PrimeSetup.AssemblyInfoInputs.cache
+C:\Users\Данила\Desktop\primerp-launcher-pc-main\installer\obj\Release\net48\PrimeSetup.AssemblyInfo.cs
+C:\Users\Данила\Desktop\primerp-launcher-pc-main\installer\obj\Release\net48\PrimeSetup.csproj.CoreCompileInputs.cache
+C:\Users\Данила\Desktop\primerp-launcher-pc-main\installer\obj\Release\net48\PrimeSetup.exe

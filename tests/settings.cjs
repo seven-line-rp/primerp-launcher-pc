@@ -1,0 +1,218 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const os=require('node:os');
+const {createHash}=require('node:crypto');
+const {_electron}=require('playwright-core');
+const graphics=require('../app/graphics');
+
+test('Electron settings, local source, manifest, recovery and private report',{timeout:110000},async t=>{
+  const base=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'prime-qa-')));
+  const profile=path.join(base,'profile'),folder=path.join(base,'PRIME RP'),source=path.join(base,'source');
+  const docs=path.join(base,'docs'),config=path.join(docs,'GTA San Andreas User Files');
+  const file=path.join(config,'gta_sa.set');
+  for(const name of [profile,folder,source,path.join(config,'SAMP')]) await fs.mkdir(name,{recursive:true});
+  const binary=Buffer.alloc(2900);
+  binary.writeUInt32LE(6);
+  binary.writeUInt32LE(256,0xb20);
+  binary[0xb24]=1;
+  binary[0xb26]=2;
+  binary[0xb2a]=2;
+  binary[0xb2e]=84;
+  binary.writeFloatLE(1.5,0xb2f);
+  binary[0xb35]=1;
+  binary[0xb43]=29;
+  binary[0xb53]=95;
+  await fs.writeFile(file,binary);
+  await fs.writeFile(path.join(config,'SAMP','sa-mp.cfg'),'fpslimit=90\r\nother=keep\r\n');
+  const files=[];
+  async function entry(name,data) {
+    await fs.writeFile(path.join(source,name),data);
+    return {path:name,size:data.length,sha256:createHash('sha256').update(data).digest('hex')};
+  }
+  for(const name of ['gta_sa.exe','samp.exe','samp.dll']) files.push(await entry(name,name==='samp.dll'?Buffer.alloc(2200000,1):Buffer.from(name)));
+  const manifest=path.join(source,'prime.json');
+  await fs.writeFile(manifest,JSON.stringify({version:'1.0-test',files}));
+  const executablePath=process.env.PRIME_TEST_EXECUTABLE||require('electron');
+  const args=['--user-data-dir='+profile,'--host-resolver-rules=MAP github.com ~NOTFOUND'];
+  if(!process.env.PRIME_TEST_EXECUTABLE) args.unshift('.');
+  const app=await _electron.launch({executablePath,args});
+  t.after(async()=>{await app.close();await fs.rm(base,{recursive:true,force:true,maxRetries:5});});
+  const page=await app.firstWindow();
+  page.setDefaultTimeout(9000);
+  const out=process.env.PRIME_SETTINGS_SHOTS||'review/settings';
+  const shot=async name=>{
+    await page.mouse.move(2,2);
+    await page.waitForTimeout(210);
+    await page.screenshot({path:path.join(out,name+'.png')});
+  };
+  await app.evaluate(({app,dialog,clipboard,shell},docs)=>{
+    app.setPath('documents',docs);
+    globalThis.answer=1;
+    dialog.showOpenDialog=async()=>({canceled:false,filePaths:[globalThis.pick]});
+    dialog.showMessageBox=async()=>({response:globalThis.answer});
+    shell.openPath=async dir=>{globalThis.opened=dir;return '';};
+    shell.openExternal=async url=>{globalThis.external=url;};
+    clipboard.writeText=value=>{globalThis.report=value;};
+    app.getLoginItemSettings=()=>({openAtLogin:!!globalThis.login});
+    app.setLoginItemSettings=({openAtLogin})=>{globalThis.login=openAtLogin;};
+  },docs);
+  const pick=value=>app.evaluate((_,value)=>{globalThis.pick=value;},value);
+  const answer=value=>app.evaluate((_,value)=>{globalThis.answer=value;},value);
+  const idle=async()=>{
+    await page.waitForFunction(()=>!document.getElementById('pagesSettings').inert && document.getElementById('play').getAttribute('aria-busy')==='false');
+    assert.equal(await page.textContent('#panelError'),'');
+  };
+  const click=async selector=>{await page.click(selector);await idle();};
+  const go=tab=>click('[data-tab='+tab+']');
+  const change=async(name,value)=>{await page.selectOption('#'+name,value);await idle();};
+  await page.waitForSelector('#home',{timeout:25000});
+  await page.waitForSelector('#splash',{state:'hidden'});
+  await page.fill('#nick','Prime_Player');
+  await click('#settings');
+  if(await page.isVisible('#startup')) {
+    await click('#startup');
+    assert.equal(await app.evaluate(()=>globalThis.login),true);
+    await click('#startup');
+  }
+  await go('graphics');
+  assert.ok(await page.isVisible('#unsupported'));
+  await go('client');
+  await pick(folder);
+  await click('#empty');
+  await pick(source);
+  await click('#bind');
+  assert.match(await page.textContent('#integrity'),/Отличий/);
+  await go('network');
+  await change('rate','1');
+  await go('client');
+  await page.click('#repair');
+  await page.click('#pause');
+  await page.getByText('Продолжить',{exact:true}).waitFor();
+  await shot('paused');
+  await click('#pause');
+  assert.equal(await page.textContent('#playText'),'Играть');
+  await fs.writeFile(path.join(folder,'personal.png'),'private');
+  await fs.mkdir(path.join(folder,'modloader'));
+  await fs.writeFile(path.join(folder,'modloader','mod.asi'),'private');
+  await click('#open');
+  assert.equal(await app.evaluate(()=>globalThis.opened),folder);
+  await click('#verify');
+  await go('general');
+  await shot('general');
+  for(const key of ['motion','auto','remember','alerts']) {
+    const before=await page.isChecked('#'+key);
+    await click('#'+key);
+    assert.notEqual(await page.isChecked('#'+key),before);
+  }
+  await change('scale','110');
+  await page.waitForFunction(()=>Math.abs(window.innerWidth-1000)<2);
+  await change('scale','100');
+  await change('after','exit');
+  await change('after','tray');
+  await page.reload();
+  await page.waitForSelector('#home');
+  await click('#settings');
+  assert.equal(await page.inputValue('#after'),'tray');
+  assert.equal(await page.isChecked('#motion'),false);
+  for(const key of ['motion','auto','remember','alerts']) await click('#'+key);
+  await change('after','stay');
+  await go('graphics');
+  assert.ok(await page.isVisible('#supported'));
+  await shot('graphics');
+  for(const [preset,effects] of [['0',0],['1',1],['2',2],['3',3]]) {
+    await change('preset',preset);
+    await click('#apply');
+    assert.equal((await graphics.load(docs)).values.effects,effects);
+  }
+  await click('#mip');
+  assert.equal(await page.inputValue('#preset'),'4');
+  await click('#limiter');
+  assert.ok(await page.isDisabled('#fps'));
+  await click('#limiter');
+  for(const id of ['brightness','fps','distance']) await page.press('#'+id,'ArrowLeft');
+  await change('aa','2');
+  await click('#apply');
+  assert.deepEqual((await graphics.load(docs)).values,{effects:3,mip:0,aa:2,limiter:1,brightness:255,distance:179,fps:89});
+  assert.match(await fs.readFile(path.join(config,'SAMP','sa-mp.cfg'),'utf8'),/other=keep/);
+  await answer(0);
+  await click('#defaults');
+  assert.equal((await graphics.load(docs)).values.effects,3);
+  await answer(1);
+  await click('#defaults');
+  assert.equal((await graphics.load(docs)).values.effects,2);
+  assert.equal((await graphics.load(docs)).values.fps,50);
+  await go('account');
+  await shot('account');
+  await click('#forget');
+  assert.equal(await page.inputValue('#nick'),'');
+  await click('#editNick');
+  await page.fill('#nick','Prime_Player');
+  await click('#helpAccount');
+  assert.match(await app.evaluate(()=>globalThis.external),/^https:\/\/vk/);
+  await go('network');
+  await change('rate','0');
+  await click('#probe');
+  await shot('network');
+  await click('#cleanNetwork');
+  await go('client');
+  await pick(manifest);
+  await click('#manifest');
+  await click('#check');
+  await go('client');
+  await shot('client');
+  await fs.unlink(path.join(folder,'samp.exe'));
+  await fs.writeFile(path.join(folder,'gta_sa.exe'),'changed');
+  await click('#verify');
+  assert.match(await page.textContent('#integrity'),/Отличий — 2/);
+  await click('#repair');
+  assert.equal(await fs.readFile(path.join(folder,'gta_sa.exe'),'utf8'),'gta_sa.exe');
+  await answer(0);
+  for(const id of ['reinstall','remove','resetGame']) await click('#'+id);
+  await fs.access(file);
+  await fs.access(path.join(folder,'samp.exe'));
+  await answer(1);
+  await click('#reinstall');
+  await click('#clean');
+  await go('diagnostics');
+  await click('#clear');
+  await click('#report');
+  const report=await app.evaluate(()=>globalThis.report);
+  assert.ok(!report.includes('Prime_Player') && !report.includes('Users') && !report.includes('token') && JSON.parse(report).events.length);
+  await shot('diagnostics');
+  for(const [width,height] of [[800,600],[1100,720],[1280,800]]) {
+    await app.evaluate(({BrowserWindow},size)=>BrowserWindow.getAllWindows()[0].setContentSize(...size),[width,height]);
+    for(const tab of ['general','client','graphics','account','network','diagnostics']) {
+      await go(tab);
+      if(width===800 && ['graphics','client'].includes(tab)) await shot(tab+'-small');
+      assert.ok(await page.evaluate(()=>['tabs','pagesSettings'].every(id=>{
+        const el=document.getElementById(id);
+        return el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().bottom<=innerHeight;
+      })),tab+' '+width);
+    }
+  }
+  await go('client');
+  await click('#resetGame');
+  await assert.rejects(fs.access(file));
+  assert.ok((await fs.readdir(config)).some(n=>n.endsWith('.prime.bak')));
+  await fs.mkdir(path.join(source,'cef'));
+  const cef=await entry('cef/data.pak',Buffer.from('test'));
+  await fs.writeFile(manifest,JSON.stringify({version:'1.1-test',files,cef:{requires:'1.1-test',version:'1',files:[cef]}}));
+  await click('#check');
+  assert.match(await page.textContent('#cefStatus'),/Ошибок/);
+  await click('#repair');
+  await fs.access(path.join(folder,'cef','data.pak'));
+  await fs.writeFile(path.join(folder,'samp.dll'),'user-mod');
+  await app.evaluate(({shell},folder)=>{
+    const original=shell.trashItem;
+    shell.trashItem=async file=>{
+      if(!file.startsWith(folder+'\\')) throw Error('Wrong path');
+      return original(file);
+    };
+  },folder);
+  await click('#remove');
+  await assert.rejects(fs.access(path.join(folder,'samp.exe')));
+  for(const name of ['personal.png','modloader/mod.asi','samp.dll']) await fs.access(path.join(folder,name));
+  assert.deepEqual(await page.pageErrors(),[]);
+});

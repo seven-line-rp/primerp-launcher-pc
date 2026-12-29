@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.WindowsDesktop">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>PrimeSetup</AssemblyName>
+    <Product>PRIME RP Launcher</Product>
+    <Company>PRIME RP</Company>
+    <DebugType>none</DebugType>
+    <RestoreFallbackFolders>clear</RestoreFallbackFolders>
+    <RestoreSources>$(MSBuildProjectDirectory)</RestoreSources>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="poster.png"/>
+    <Resource Include="../app/assets/prime-rp.png" Link="brand.png"/>
+    <Resource Include="../app/assets/logo.png" Link="icon.png"/>
+    <Resource Include="../app/assets/Stapel-Bold.ttf" Link="Fonts/Stapel-Bold.ttf"/>
+    <Resource Include="../app/assets/Stapel-Medium.ttf" Link="Fonts/Stapel-Medium.ttf"/>
+    <Reference Include="System.Windows.Forms"/>
+  </ItemGroup>
+</Project>
